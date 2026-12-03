@@ -1,0 +1,49 @@
+name: Download and verify Stockfish engine
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - ".github/workflows/sync-stockfish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Download official Stockfish.js 19.0.1 Lite single-threaded files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p engine
+          BASE="https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1"
+          curl --fail --location --retry 3 "$BASE/stockfish-19-lite-single.js" -o engine/stockfish-19-lite-single.js
+          curl --fail --location --retry 3 "$BASE/stockfish-19-lite-single.wasm" -o engine/stockfish-19-lite-single.wasm
+          printf '%s  %s\n' \
+            'ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a' 'engine/stockfish-19-lite-single.js' \
+            'ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de' 'engine/stockfish-19-lite-single.wasm' \
+            | sha256sum --check
+
+      - name: Commit verified engine files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add engine/stockfish-19-lite-single.js engine/stockfish-19-lite-single.wasm
+          if git diff --cached --quiet; then
+            echo "Stockfish engine files are already up to date."
+            exit 0
+          fi
+          git commit -m "Add verified Stockfish 19.0.1 Lite engine"
+          git push
